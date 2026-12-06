@@ -106,3 +106,26 @@ class Buku:
             JOIN anggota a ON a.id = t.anggota_id
             JOIN buku b ON b.id = t.buku_id
             ORDER BY t.id DESC""").fetchall()
+# ============================ ANTARMUKA (GUI) ============================
+def fmt_tgl(iso):
+    return date.fromisoformat(iso).strftime("%d-%m-%Y") if iso else "-"
+
+
+def buat_tree(parent, kolom, lebar=None):
+    """Buat Treeview dengan scrollbar. kolom: list (id, judul, lebar)."""
+    frame = ttk.Frame(parent)
+    tree = ttk.Treeview(frame, columns=[k[0] for k in kolom], show="headings", height=12)
+    for kid, judul, w in kolom:
+        tree.heading(kid, text=judul)
+        tree.column(kid, width=w, anchor="w")
+    sb = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
+    tree.configure(yscrollcommand=sb.set)
+    tree.pack(side="left", fill="both", expand=True)
+    sb.pack(side="right", fill="y")
+    return frame, tree
+
+
+def isi_tree(tree, baris):
+    tree.delete(*tree.get_children())
+    for iid, nilai, tag in baris:
+        tree.insert("", "end", iid=str(iid), values=nilai, tags=(tag,) if tag else ()
