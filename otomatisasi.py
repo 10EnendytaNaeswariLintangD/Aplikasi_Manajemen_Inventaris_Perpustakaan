@@ -212,3 +212,58 @@ class Aplikasi(tk.Tk):
         else:
             messagebox.showinfo("Berhasil", "Buku dikembalikan tepat waktu.")
         self.segarkan_semua()
+
+# ---------- Tab Buku ----------
+    def _ui_buku(self):
+        f = self.tab_buku
+        form = ttk.LabelFrame(f, text="Tambah Buku")
+        form.pack(fill="x", padx=8, pady=8)
+        self.b_kode, self.b_judul = tk.StringVar(), tk.StringVar()
+        self.b_penulis, self.b_stok = tk.StringVar(), tk.StringVar(value="1")
+        for i, (lbl, var, w) in enumerate([("Kode", self.b_kode, 10), ("Judul", self.b_judul, 28),
+                                           ("Penulis", self.b_penulis, 18), ("Stok", self.b_stok, 5)]):
+            ttk.Label(form, text=lbl).grid(row=0, column=i * 2, padx=4, pady=6)
+            ttk.Entry(form, textvariable=var, width=w).grid(row=0, column=i * 2 + 1, padx=4)
+        ttk.Button(form, text="Tambah", command=self.aksi_tambah_buku).grid(row=0, column=8, padx=6)
+
+        cari = ttk.Frame(f)
+        cari.pack(fill="x", padx=8)
+        self.b_cari = tk.StringVar()
+        ttk.Label(cari, text="Cari").pack(side="left")
+        e = ttk.Entry(cari, textvariable=self.b_cari, width=30)
+        e.pack(side="left", padx=6)
+        e.bind("<KeyRelease>", lambda _e: self.segarkan_buku())
+        ttk.Button(cari, text="Hapus Terpilih", command=self.aksi_hapus_buku).pack(side="right")
+
+        frame, self.tree_buku = buat_tree(f, [
+            ("kode", "Kode", 90), ("judul", "Judul", 340),
+            ("penulis", "Penulis", 200), ("stok", "Stok", 70)])
+        frame.pack(fill="both", expand=True, padx=8, pady=8)
+
+    def aksi_tambah_buku(self):
+        kode, judul = self.b_kode.get().strip(), self.b_judul.get().strip()
+        try:
+            stok = int(self.b_stok.get())
+            if not kode or not judul or stok < 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Input salah", "Kode, judul wajib diisi dan stok harus angka >= 0.")
+            return
+        try:
+            self.db.tambah_buku(kode, judul, self.b_penulis.get().strip(), stok)
+        except sqlite3.IntegrityError:
+            messagebox.showwarning("Duplikat", "Kode buku sudah dipakai.")
+            return
+        for v in (self.b_kode, self.b_judul, self.b_penulis):
+            v.set("")
+        self.b_stok.set("1")
+        self.segarkan_buku()
+
+    def aksi_hapus_buku(self):
+        sel = self.tree_buku.selection()
+        if sel and messagebox.askyesno("Konfirmasi", "Hapus buku terpilih?"):
+            try:
+                self.db.hapus_buku(int(sel[0]))
+            except sqlite3.IntegrityError:
+                messagebox.showwarning("Gagal", "Buku ini memiliki riwayat transaksi, tidak bisa dihapus.")
+            self.segarkan_buku()
