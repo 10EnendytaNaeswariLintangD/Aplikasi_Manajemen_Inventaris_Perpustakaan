@@ -129,3 +129,32 @@ def isi_tree(tree, baris):
     tree.delete(*tree.get_children())
     for iid, nilai, tag in baris:
         tree.insert("", "end", iid=str(iid), values=nilai, tags=(tag,) if tag else ()
+
+class Aplikasi(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title(f"Sistem Sirkulasi Perpustakaan - {NAMA_SEKOLAH}")
+        self.geometry("960x600")
+        self.minsize(820, 480)
+        self.db = Perpustakaan()
+
+        ttk.Label(self, text=f"PERPUSTAKAAN {NAMA_SEKOLAH.upper()}",
+                  font=("Segoe UI", 14, "bold")).pack(pady=(10, 0))
+        ttk.Label(self, text="Sistem Otomatisasi Sirkulasi Buku").pack()
+
+        nb = ttk.Notebook(self)
+        nb.pack(fill="both", expand=True, padx=8, pady=8)
+        self.tab_sirkulasi = ttk.Frame(nb)
+        self.tab_buku = ttk.Frame(nb)
+        self.tab_anggota = ttk.Frame(nb)
+        self.tab_riwayat = ttk.Frame(nb)
+        nb.add(self.tab_sirkulasi, text="Sirkulasi")
+        nb.add(self.tab_buku, text="Data Buku")
+        nb.add(self.tab_anggota, text="Data Anggota")
+        nb.add(self.tab_riwayat, text="Riwayat")
+
+        self._ui_sirkulasi()
+        self._ui_buku()
+        self._ui_anggota()
+        self._ui_riwayat()
+        self.segarkan_semua()
