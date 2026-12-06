@@ -158,3 +158,57 @@ class Aplikasi(tk.Tk):
         self._ui_anggota()
         self._ui_riwayat()
         self.segarkan_semua()
+
+# ---------- Tab Sirkulasi ----------
+    def _ui_sirkulasi(self):
+        f = self.tab_sirkulasi
+        form = ttk.LabelFrame(f, text="Peminjaman Baru")
+        form.pack(fill="x", padx=8, pady=8)
+        self.s_anggota = tk.StringVar()
+        self.s_buku = tk.StringVar()
+        ttk.Label(form, text="NIS / NIP").grid(row=0, column=0, padx=6, pady=6)
+        e1 = ttk.Entry(form, textvariable=self.s_anggota, width=18)
+        e1.grid(row=0, column=1, padx=6)
+        ttk.Label(form, text="Kode Buku").grid(row=0, column=2, padx=6)
+        e2 = ttk.Entry(form, textvariable=self.s_buku, width=18)
+        e2.grid(row=0, column=3, padx=6)
+        e2.bind("<Return>", lambda _e: self.aksi_pinjam())
+        ttk.Button(form, text="Pinjam", command=self.aksi_pinjam).grid(row=0, column=4, padx=6)
+
+        ttk.Label(f, text="Buku yang sedang dipinjam (merah = terlambat)").pack(anchor="w", padx=10)
+        frame, self.tree_aktif = buat_tree(f, [
+            ("anggota", "Anggota", 170), ("buku", "Buku", 260),
+            ("pinjam", "Tgl Pinjam", 100), ("tempo", "Jatuh Tempo", 100),
+            ("status", "Status", 160)])
+        frame.pack(fill="both", expand=True, padx=8, pady=4)
+        self.tree_aktif.tag_configure("telat", foreground="#c62828")
+        ttk.Button(f, text="Kembalikan Buku Terpilih",
+                   command=self.aksi_kembali).pack(pady=8)
+
+    def aksi_pinjam(self):
+        try:
+            pesan = self.db.pinjam(self.s_anggota.get().strip(), self.s_buku.get().strip())
+        except ValueError as e:
+            messagebox.showwarning("Peminjaman gagal", str(e))
+            return
+        messagebox.showinfo("Berhasil", pesan)
+        self.s_buku.set("")
+        self.segarkan_semua()
+
+    def aksi_kembali(self):
+        sel = self.tree_aktif.selection()
+        if not sel:
+            messagebox.showinfo("Info", "Pilih transaksi yang akan dikembalikan.")
+            return
+        try:
+            telat, denda = self.db.kembalikan(int(sel[0]))
+        except ValueError as e:
+            messagebox.showwarning("Gagal", str(e))
+            return
+        if telat:
+            messagebox.showwarning(
+                "Terlambat",
+                f"Terlambat {telat} hari.\nDenda: Rp {denda:,}".replace(",", "."))
+        else:
+            messagebox.showinfo("Berhasil", "Buku dikembalikan tepat waktu.")
+        self.segarkan_semua()
