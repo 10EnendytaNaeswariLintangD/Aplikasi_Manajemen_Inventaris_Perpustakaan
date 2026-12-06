@@ -325,3 +325,52 @@ class Aplikasi(tk.Tk):
             except sqlite3.IntegrityError:
                 messagebox.showwarning("Gagal", "Anggota ini memiliki riwayat transaksi, tidak bisa dihapus.")
             self.segarkan_anggota()
+
+# ---------- Tab Riwayat ----------
+    def _ui_riwayat(self):
+        frame, self.tree_riwayat = buat_tree(self.tab_riwayat, [
+            ("anggota", "Anggota", 150), ("buku", "Buku", 230), ("pinjam", "Pinjam", 90),
+            ("tempo", "Jatuh Tempo", 90), ("kembali", "Kembali", 90), ("denda", "Denda (Rp)", 90)])
+        frame.pack(fill="both", expand=True, padx=8, pady=8)
+        self.tree_riwayat.tag_configure("denda", foreground="#c62828")
+
+    # ---------- Penyegaran data ----------
+    def segarkan_buku(self):
+        isi_tree(self.tree_buku, [
+            (r["id"], (r["kode"], r["judul"], r["penulis"], r["stok"]), None)
+            for r in self.db.daftar_buku(self.b_cari.get().strip())])
+
+    def segarkan_anggota(self):
+        isi_tree(self.tree_anggota, [
+            (r["id"], (r["kode"], r["nama"], r["tipe"], r["kelas"], r["telepon"]), None)
+            for r in self.db.daftar_anggota(self.a_cari.get().strip())])
+
+    def segarkan_sirkulasi(self):
+        baris = []
+        hari_ini = date.today()
+        for r in self.db.pinjaman_aktif():
+            tempo = date.fromisoformat(r["tgl_jatuh_tempo"])
+            telat = (hari_ini - tempo).days
+            if telat > 0:
+                status, tag = f"Terlambat {telat} hari (Rp {telat * DENDA_PER_HARI:,})".replace(",", "."), "telat"
+            else:
+                status, tag = f"Sisa {-telat} hari", None
+            baris.append((r["id"], (f"{r['nama']} ({r['kelas'] or 'Guru/Karyawan'})", f"{r['kode_buku']} - {r['judul']}",
+                                    fmt_tgl(r["tgl_pinjam"]), fmt_tgl(r["tgl_jatuh_tempo"]), status), tag))
+        isi_tree(self.tree_aktif, baris)
+
+    def segarkan_riwayat(self):
+        isi_tree(self.tree_riwayat, [
+            (r["id"], (r["nama"], r["judul"], fmt_tgl(r["tgl_pinjam"]), fmt_tgl(r["tgl_jatuh_tempo"]),
+                       fmt_tgl(r["tgl_kembali"]), r["denda"]), "denda" if r["denda"] else None)
+            for r in self.db.riwayat()])
+
+    def segarkan_semua(self):
+        self.segarkan_sirkulasi()
+        self.segarkan_buku()
+        self.segarkan_anggota()
+        self.segarkan_riwayat()
+
+
+if __name__ == "__main__":
+    Aplikasi().mainloop()
