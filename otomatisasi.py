@@ -8,3 +8,101 @@ class Buku:
 
   def _str_(self):
     return f"[{self.isbn}] {self.judul} - {self.penulis} (Stok: {self.stok})"
+    # ---------- Anggota ----------
+    def tambah_anggota(self, kode, nama, tipe, kelas, telepon):
+        self.conn.execute(
+            "INSERT INTO anggota (kode, nama, tipe, kelas, telepon) VALUES (?,?,?,?,?)",
+            (kode, nama, tipe, kelas, telepon))
+        self.conn.commit()
+
+    def hapus_anggota(self, anggota_id):
+        self.conn.execute("DELETE FROM anggota WHERE id=?", (anggota_id,))
+        self.conn.commit()
+
+    def daftar_anggota(self, kata=""):
+        k = f"%{kata}%"
+        return self.conn.execute(
+            "SELECT * FROM anggota WHERE kode LIKE ? OR nama LIKE ? OR kelas LIKE ? ORDER BY nama",
+            (k, k, k)).fetchall()
+
+    # ---------- Sirkulasi ----------
+    def pinjam(self, kode_anggota, kode_buku):
+        """Proses peminjaman. Mengembalikan pesan hasil, atau raise ValueError."""
+        anggota = self.conn.execute(
+            "SELECT * FROM anggota WHERE kode=?", (kode_anggota,)).fetchone()
+        if not anggota:
+            raise ValueError("Kode anggota tidak ditemukan.")
+        buku = self.conn.execute(
+            "SELECT * FROM buku WHERE kode=?", (kode_buku,)).fetchone()
+        if not buku:
+            raise ValueError("Kode buku tidak ditemukan.")
+        if buku["stok"] <= 0:
+            raise ValueError(f"Stok buku '{buku['judul']}' sedang habis.")
+
+        aturan = ATURAN.get(anggota["tipe"], ATURAN["Siswa"])
+        aktif = self.conn.execute(
+            "SELECT COUNT(*) FROM transaksi WHERE anggota_id=? AND tgl_kembali IS NULL",
+            (anggota["id"],)).fetchone()[0]
+        if aktif >= aturan["maks_buku"]:
+            raise ValueError(
+                f"{anggota['nama']} sudah meminjam {aktif} buku (batas {aturan['maks_buku']}).")
+
+        ada_telat = self.conn.execute(
+            "SELECT 1 FROM transaksi WHERE anggota_id=? AND tgl_kembali IS NULL AND tgl_jatuh_tempo < ?",
+            (anggota["id"], date.today().isoformat())).fetchone()
+        if ada_telat:
+            raise ValueError(
+                f"{anggota['nama']} masih punya buku yang terlambat. Kembalikan dulu sebelum meminjam lagi.")
+
+        sudah = self.conn.execute(
+            "SELECT 1 FROM transaksi WHERE anggota_id=? AND buku_id=? AND tgl_kembali IS NULL",
+            (anggota["id"], buku["id"])).fetchone()
+        if sudah:
+            raise ValueError("Anggota ini sedang meminjam buku yang sama.")
+
+        hari_ini = date.today()
+        jatuh_tempo = hari_ini + timedelta(days=aturan["lama_hari"])
+        with self.conn:  # transaksi atomik
+            self.conn.execute(
+                "INSERT INTO transaksi (buku_id, anggota_id, tgl_pinjam, tgl_jatuh_tempo) VALUES (?,?,?,?)",
+                (buku["id"], anggota["id"], hari_ini.isoformat(), jatuh_tempo.isoformat()))
+            self.conn.execute("UPDATE buku SET stok = stok - 1 WHERE id=?", (buku["id"],))
+        return (f"'{buku['judul']}' dipinjam oleh {anggota['nama']}.\n"
+                f"Jatuh tempo: {jatuh_tempo.strftime('%d-%m-%Y')}")
+
+    def kembalikan(self, transaksi_id):
+        """Proses pengembalian dan hitung denda otomatis."""
+        t = self.conn.execute(
+            "SELECT * FROM transaksi WHERE id=? AND tgl_kembali IS NULL",
+            (transaksi_id,)).fetchone()
+        if not t:
+            raise ValueError("Transaksi tidak ditemukan atau sudah dikembalikan.")
+        hari_ini = date.today()
+        jatuh_tempo = date.fromisoformat(t["tgl_jatuh_tempo"])
+        telat = max(0, (hari_ini - jatuh_tempo).days)
+        denda = telat * DENDA_PER_HARI
+        with self.conn:
+            self.conn.execute(
+                "UPDATE transaksi SET tgl_kembali=?, denda=? WHERE id=?",
+                (hari_ini.isoformat(), denda, transaksi_id))
+            self.conn.execute("UPDATE buku SET stok = stok + 1 WHERE id=?", (t["buku_id"],))
+        return telat, denda
+
+    def pinjaman_aktif(self):
+        return self.conn.execute("""
+            SELECT t.id, a.kode AS kode_anggota, a.nama, a.kelas, b.kode AS kode_buku, b.judul,
+                   t.tgl_pinjam, t.tgl_jatuh_tempo
+            FROM transaksi t
+            JOIN anggota a ON a.id = t.anggota_id
+            JOIN buku b ON b.id = t.buku_id
+            WHERE t.tgl_kembali IS NULL
+            ORDER BY t.tgl_jatuh_tempo""").fetchall()
+
+    def riwayat(self):
+        return self.conn.execute("""
+            SELECT t.id, a.nama, b.judul, t.tgl_pinjam, t.tgl_jatuh_tempo,
+                   t.tgl_kembali, t.denda
+            FROM transaksi t
+            JOIN anggota a ON a.id = t.anggota_id
+            JOIN buku b ON b.id = t.buku_id
+            ORDER BY t.id DESC""").fetchall()
