@@ -267,3 +267,61 @@ class Aplikasi(tk.Tk):
             except sqlite3.IntegrityError:
                 messagebox.showwarning("Gagal", "Buku ini memiliki riwayat transaksi, tidak bisa dihapus.")
             self.segarkan_buku()
+
+ # ---------- Tab Anggota ----------
+    def _ui_anggota(self):
+        f = self.tab_anggota
+        form = ttk.LabelFrame(f, text="Tambah Anggota")
+        form.pack(fill="x", padx=8, pady=8)
+        self.a_kode, self.a_nama, self.a_telp = tk.StringVar(), tk.StringVar(), tk.StringVar()
+        self.a_tipe, self.a_kelas = tk.StringVar(value=TIPE_ANGGOTA[0]), tk.StringVar()
+        ttk.Label(form, text="NIS / NIP").grid(row=0, column=0, padx=4, pady=6)
+        ttk.Entry(form, textvariable=self.a_kode, width=14).grid(row=0, column=1, padx=4)
+        ttk.Label(form, text="Nama").grid(row=0, column=2, padx=4)
+        ttk.Entry(form, textvariable=self.a_nama, width=26).grid(row=0, column=3, padx=4)
+        ttk.Label(form, text="Tipe").grid(row=0, column=4, padx=4)
+        ttk.Combobox(form, textvariable=self.a_tipe, values=TIPE_ANGGOTA, width=13,
+                     state="readonly").grid(row=0, column=5, padx=4)
+        ttk.Label(form, text="Kelas").grid(row=1, column=0, padx=4, pady=6)
+        ttk.Entry(form, textvariable=self.a_kelas, width=14).grid(row=1, column=1, padx=4)
+        ttk.Label(form, text="Telepon").grid(row=1, column=2, padx=4)
+        ttk.Entry(form, textvariable=self.a_telp, width=26).grid(row=1, column=3, padx=4)
+        ttk.Button(form, text="Tambah", command=self.aksi_tambah_anggota).grid(row=1, column=5, padx=6)
+
+        cari = ttk.Frame(f)
+        cari.pack(fill="x", padx=8)
+        self.a_cari = tk.StringVar()
+        ttk.Label(cari, text="Cari").pack(side="left")
+        e = ttk.Entry(cari, textvariable=self.a_cari, width=30)
+        e.pack(side="left", padx=6)
+        e.bind("<KeyRelease>", lambda _e: self.segarkan_anggota())
+        ttk.Button(cari, text="Hapus Terpilih", command=self.aksi_hapus_anggota).pack(side="right")
+
+        frame, self.tree_anggota = buat_tree(f, [
+            ("kode", "NIS / NIP", 110), ("nama", "Nama", 280), ("tipe", "Tipe", 110),
+            ("kelas", "Kelas", 110), ("telp", "Telepon", 150)])
+        frame.pack(fill="both", expand=True, padx=8, pady=8)
+
+    def aksi_tambah_anggota(self):
+        kode, nama = self.a_kode.get().strip(), self.a_nama.get().strip()
+        if not kode or not nama:
+            messagebox.showwarning("Input salah", "NIS/NIP dan nama wajib diisi.")
+            return
+        try:
+            self.db.tambah_anggota(kode, nama, self.a_tipe.get(),
+                                   self.a_kelas.get().strip(), self.a_telp.get().strip())
+        except sqlite3.IntegrityError:
+            messagebox.showwarning("Duplikat", "NIS/NIP sudah terdaftar.")
+            return
+        for v in (self.a_kode, self.a_nama, self.a_telp, self.a_kelas):
+            v.set("")
+        self.segarkan_anggota()
+
+    def aksi_hapus_anggota(self):
+        sel = self.tree_anggota.selection()
+        if sel and messagebox.askyesno("Konfirmasi", "Hapus anggota terpilih?"):
+            try:
+                self.db.hapus_anggota(int(sel[0]))
+            except sqlite3.IntegrityError:
+                messagebox.showwarning("Gagal", "Anggota ini memiliki riwayat transaksi, tidak bisa dihapus.")
+            self.segarkan_anggota()
